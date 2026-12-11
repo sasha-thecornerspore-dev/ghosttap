@@ -105,3 +105,22 @@ def label(node: Node) -> str:
 def center(node: Node) -> tuple[int, int]:
     left, top, right, bottom = node.bounds
     return ((left + right) // 2, (top + bottom) // 2)
+
+
+def screen_size(nodes: list[Node]) -> tuple[int, int]:
+    """The device's current screen size, taken from the dump's own geometry.
+
+    This is the rotation-correct source. `wm size` reports the panel in its
+    native orientation, so a value read once at startup is wrong the moment the
+    phone rotates — and every tap mapped through it then lands in the wrong
+    place. The root window spans the display, so the largest bounds in the tree
+    are the screen.
+
+    Returns (0, 0) for an empty tree, which callers read as "unknown".
+    """
+    width = height = 0
+    for node in nodes:
+        _, _, right, bottom = node.bounds
+        width = max(width, right)
+        height = max(height, bottom)
+    return (width, height)

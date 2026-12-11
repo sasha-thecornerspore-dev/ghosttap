@@ -15,7 +15,7 @@ from PyQt6.QtWidgets import (
 
 from . import __version__
 from .adb import DumpUnavailable
-from .hierarchy import parse, flatten, label
+from .hierarchy import parse, flatten, label, screen_size
 from .panel_model import DrawButton, build_buttons, focused_field, preview_text
 from .update import check_for_update
 
@@ -143,13 +143,23 @@ class PanelWindow(QWidget):
         try:
             xml = self.client.dump_ui()
             nodes = flatten(parse(xml))
+            # Take the screen size from every dump, not once at startup: the
+            # dump follows rotation, so the click-to-tap mapping stays correct
+            # after the phone turns. (0, 0) means the dump carried no geometry,
+            # in which case the previous size is the best guess we have.
+            size = screen_size(nodes)
+            if size != (0, 0):
+                self.screen = size
             self.buttons = build_buttons(nodes, self.screen, self.canvas)
             self._update_target(nodes)
             try:
                 focus = self.client.current_focus()
             except Exception:
                 focus = ""
-            self.status.setText(f"{len(self.buttons)} elements · {focus}")
+            width, height = self.screen
+            self.status.setText(
+                f"{len(self.buttons)} elements · {width}x{height} · {focus}"
+            )
         except DumpUnavailable:
             self.buttons = []
             self._update_target([])

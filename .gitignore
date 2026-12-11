@@ -24,3 +24,10 @@ Thumbs.db
 build/
 dist/
 *.spec.bak
+
+# Keys - never commit. Root-anchored so src/ghosttap/ is unaffected.
+/ghosttap
+/ghosttap.pub
+*.pem
+id_rsa
+id_ed25519
