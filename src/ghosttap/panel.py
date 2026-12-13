@@ -1,16 +1,16 @@
 from __future__ import annotations
 
-from PyQt6.QtCore import (
+from PySide6.QtCore import (
     QObject,
     QRect,
     QRunnable,
     Qt,
     QThreadPool,
     QUrl,
-    pyqtSignal,
+    Signal,
 )
-from PyQt6.QtGui import QColor, QDesktopServices, QPainter, QPen
-from PyQt6.QtWidgets import (
+from PySide6.QtGui import QColor, QDesktopServices, QPainter, QPen
+from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QLineEdit,
@@ -45,8 +45,8 @@ class _JobSignals(QObject):
     touch widgets.
     """
 
-    done = pyqtSignal(object)
-    failed = pyqtSignal(object)
+    done = Signal(object)
+    failed = Signal(object)
 
 
 class _Job(QRunnable):

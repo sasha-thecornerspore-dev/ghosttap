@@ -99,7 +99,7 @@ adb (uiautomator dump) ──▶ hierarchy (parse XML → Node tree, pick action
                      panel_model (scale to canvas, map click → device tap)
                               │
                               ▼
-                     panel (PyQt6 window: draw, route clicks, safe typing)
+                     panel (PySide6 window: draw, route clicks, safe typing)
 ```
 
 Each layer is small and independently tested. `adb.py` shells out with argument
