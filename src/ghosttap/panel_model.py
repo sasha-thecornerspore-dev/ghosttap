@@ -31,6 +31,12 @@ class DrawButton:
     label: str
     rect: tuple[int, int, int, int]   # scaled to the canvas
     tap: tuple[int, int]              # device coordinate to send to `input tap`
+    # What a click does on the device. Nodes read from a dump are always taps;
+    # a manual layout may instead carry a keycode or a string to inject, so the
+    # action has to survive the trip into the GUI or a layout's Back key would
+    # silently become a tap on wherever Back used to be.
+    action: str = "tap"               # "tap" | "key" | "text"
+    value: str = ""                   # keycode (action="key") or text
 
 
 def scale_factor(screen: tuple[int, int], canvas: tuple[int, int]) -> float:
@@ -78,6 +84,8 @@ def buttons_from_layout(
                 label=btn.label,
                 rect=_scaled_rect(btn.bounds, f),
                 tap=((left + right) // 2, (top + bottom) // 2),
+                action=btn.action,
+                value=btn.value,
             )
         )
     return buttons

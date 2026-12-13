@@ -15,6 +15,8 @@ from PySide6.QtWidgets import (
     QLabel,
     QLineEdit,
     QMessageBox,
+    QComboBox,
+    QInputDialog,
     QPushButton,
     QScrollArea,
     QVBoxLayout,
@@ -23,8 +25,15 @@ from PySide6.QtWidgets import (
 
 from . import __version__
 from .adb import DumpUnavailable
-from .hierarchy import parse, flatten, label, screen_size
-from .panel_model import DrawButton, build_buttons, focused_field, preview_text
+from .hierarchy import parse, flatten, actionable, label, screen_size
+from .panel_model import (
+    DrawButton,
+    build_buttons,
+    buttons_from_layout,
+    focused_field,
+    preview_text,
+)
+from .profiles import LayoutButton, ManualLayout
 from .update import check_for_update
 
 # Android keycodes used by the hardware-key row.
@@ -103,6 +112,8 @@ class PanelWindow(QWidget):
         canvas: tuple[int, int] = (450, 900),
         update=None,
         background: bool = True,
+        profile=None,
+        on_profile_saved=None,
     ):
         super().__init__()
         self.client = client
@@ -119,6 +130,16 @@ class PanelWindow(QWidget):
         # hook so tests can drive it without touching the network.
         self._update = update
         self._update_check = lambda: check_for_update(__version__)
+
+        # Manual layouts answer the screen uiautomator will not map -- the
+        # fallback the status line already tells people to reach for. The
+        # profile holds them per device; on_profile_saved persists it.
+        self._profile = profile
+        self._on_profile_saved = on_profile_saved
+        self._manual: str | None = None
+        self._nodes: list = []
+        self._loading_layouts = False
+        self._ask_name = self._gui_ask_name
 
         # An adb call takes 0.5-3s, and a dump that fights for idle takes up to
         # ~10s. Run them on a pool thread so the window keeps painting and the
@@ -172,6 +193,16 @@ class PanelWindow(QWidget):
             keys.addWidget(b)
         root.addLayout(keys)
 
+        layout_row = QHBoxLayout()
+        layout_row.addWidget(QLabel("Screen map:"))
+        self._layout_box = QComboBox()
+        self._layout_box.currentIndexChanged.connect(self._on_layout_changed)
+        layout_row.addWidget(self._layout_box, stretch=1)
+        save_layout_btn = QPushButton("Save screen as layout")
+        save_layout_btn.clicked.connect(self._save_current_as_layout)
+        layout_row.addWidget(save_layout_btn)
+        root.addLayout(layout_row)
+
         self._target_lbl = QLabel("Typing into: (no field focused — tap one first)")
         root.addWidget(self._target_lbl)
 
@@ -188,6 +219,7 @@ class PanelWindow(QWidget):
         text_row.addWidget(enter_btn)
         root.addLayout(text_row)
 
+        self._reload_layout_box()
         self.resize(480, 780)
 
     # ---- job plumbing -----------------------------------------------------
@@ -217,6 +249,11 @@ class PanelWindow(QWidget):
     def refresh(self) -> None:
         """Re-read the device screen. Returns immediately; the panel updates
         when the dump arrives."""
+        if self._manual is not None:
+            # The point of a manual layout is that this screen refuses to dump,
+            # so do not spend ten seconds proving it again.
+            self._apply_manual_layout(self._manual)
+            return
         if self._busy:
             return
         self._busy = True
@@ -239,6 +276,8 @@ class PanelWindow(QWidget):
 
     def _on_screen(self, result) -> None:
         nodes, size, focus = result
+        # Kept so a live screen can be frozen into a manual layout.
+        self._nodes = nodes
         # (0, 0) means the dump carried no geometry; the previous size is then
         # the best guess available.
         if size != (0, 0):
@@ -290,7 +329,102 @@ class PanelWindow(QWidget):
                     best_area = area
                     best = btn
         if best is not None:
-            self._safe(lambda b=best: self.client.tap(*b.tap))
+            action = self._action_for(best)
+            if action is not None:
+                self._safe(action)
+
+    def _action_for(self, btn: DrawButton):
+        """What a click on this button does on the device, or None when the
+        layout that produced it is malformed."""
+        if btn.action == "key":
+            try:
+                code = int(btn.value)
+            except ValueError:
+                # Layout files are editable by hand, so a bad keycode is a
+                # user-facing error rather than a crash.
+                self.status.setText(
+                    f"Layout button {btn.label!r} has a bad keycode: {btn.value!r}"
+                )
+                return None
+            return lambda: self.client.keyevent(code)
+        if btn.action == "text":
+            return lambda: self.client.input_text(btn.value)
+        return lambda: self.client.tap(*btn.tap)
+
+    # ---- manual layouts ---------------------------------------------------
+
+    LIVE = "Live (uiautomator)"
+
+    def _layout_names(self) -> list[str]:
+        if self._profile is None:
+            return []
+        return sorted(self._profile.manual_layouts)
+
+    def _reload_layout_box(self) -> None:
+        # Repopulating fires currentIndexChanged; the guard stops that being
+        # read as the user choosing something.
+        self._loading_layouts = True
+        try:
+            self._layout_box.clear()
+            self._layout_box.addItem(self.LIVE)
+            for name in self._layout_names():
+                self._layout_box.addItem(name)
+            self._layout_box.setCurrentIndex(0)
+        finally:
+            self._loading_layouts = False
+        self._manual = None
+
+    def _on_layout_changed(self, index: int) -> None:
+        if self._loading_layouts or index < 0:
+            return
+        name = self._layout_box.itemText(index)
+        self._manual = None if name == self.LIVE else name
+        self.refresh()
+
+    def _apply_manual_layout(self, name: str) -> None:
+        layout = None
+        if self._profile is not None:
+            layout = self._profile.manual_layouts.get(name)
+        if layout is None:
+            self.buttons = []
+            self.status.setText(f"No manual layout named {name!r}.")
+            self._canvas.update()
+            return
+        self.buttons = buttons_from_layout(layout, self.screen, self.canvas)
+        # A stored layout says nothing about what is focused right now.
+        self._update_target([])
+        width, height = self.screen
+        self.status.setText(
+            f"Manual layout {name!r} - {len(self.buttons)} buttons - {width}x{height} "
+            "- remembered positions, not read from the device"
+        )
+        self._canvas.update()
+
+    def _save_current_as_layout(self) -> None:
+        if self._profile is None:
+            self.status.setText("No device profile, so there is nowhere to save a layout.")
+            return
+        if not self._nodes:
+            self.status.setText("Nothing to save yet - read a live screen first.")
+            return
+        name = self._ask_name()
+        if not name:
+            return
+        buttons = [
+            LayoutButton(label=label(node), bounds=node.bounds)
+            for node in actionable(self._nodes)
+        ]
+        self._profile.manual_layouts[name] = ManualLayout(name=name, buttons=buttons)
+        if self._profile.screen == (0, 0):
+            self._profile.screen = self.screen
+        if self._on_profile_saved is not None:
+            self._on_profile_saved()
+        self._reload_layout_box()
+        self.status.setText(f"Saved layout {name!r} with {len(buttons)} buttons.")
+
+    def _gui_ask_name(self) -> str:
+        name, ok = QInputDialog.getText(self, "Save screen as layout", "Layout name:")
+        return name.strip() if ok else ""
 
     def _type_text(self) -> None:
         """Inject the text box into the device's focused field — but do NOT

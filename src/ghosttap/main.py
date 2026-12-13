@@ -8,6 +8,7 @@ from . import __version__
 from .adb import AdbClient
 from .config import Config, resolve_adb
 from .panel import PanelWindow
+from .profiles import ProfileStore, load_store, save_store
 from .update import check_for_update
 
 _NO_DEVICE = (
@@ -86,7 +87,26 @@ def main() -> int:
     # One-off, best-effort update check (swallows offline/errors, short timeout).
     update = check_for_update(__version__)
 
-    window = PanelWindow(client, screen=screen, update=update)
+    # Per-device manual layouts, so a screen that will not dump can still be
+    # driven from remembered geometry. Loading must not be fatal: a corrupt or
+    # hand-edited profiles.json should cost the layouts, not the whole app.
+    try:
+        store = load_store(cfg.profiles_path)
+    except Exception as exc:
+        print(f"Ignoring unreadable {cfg.profiles_path}: {exc}", file=sys.stderr)
+        store = ProfileStore()
+    profile = store.get_or_create(serial)
+
+    def persist() -> None:
+        save_store(store, cfg.profiles_path)
+
+    window = PanelWindow(
+        client,
+        screen=screen,
+        update=update,
+        profile=profile,
+        on_profile_saved=persist,
+    )
     window.refresh()
     window.show()
     return app.exec()

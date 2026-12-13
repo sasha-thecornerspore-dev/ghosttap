@@ -5,7 +5,10 @@ import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
 
-DEFAULT_ADB = "C:/Users/sasha/Programs/scrcpy-win64-v3.3.4/adb.exe"
+# Resolved against PATH by resolve_adb(). Deliberately not an absolute path:
+# a developer's own adb location would ship in the binary and leak their
+# username. Override with GHOSTTAP_ADB.
+DEFAULT_ADB = "adb"
 
 
 def resolve_adb(adb_path: str) -> str:
