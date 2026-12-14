@@ -79,6 +79,12 @@ ghosttap          # or:  PYTHONPATH=src python -m ghosttap.main
 3. Click a button to tap the phone; the view refreshes automatically. Use
    **Refresh** after you navigate on the phone.
 
+```bash
+ghosttap            # launch the panel
+ghosttap --probe    # report whether uiautomator maps this phone's lock screen
+ghosttap --version
+```
+
 ### Walkthrough: unlock a black lock screen
 1. With the keyguard showing (black in scrcpy), click **Refresh**. GhostTap shows
    whatever the prompt exposes — often the password field.
@@ -130,6 +136,30 @@ are covered by unit tests.
 |----------|---------|
 | `GHOSTTAP_ADB` | Full path to the `adb` binary (overrides auto‑detection). |
 | `GHOSTTAP_HOME` | Data directory for device profiles (default `~/.ghosttap`). |
+
+## Compatibility: does it work on *your* phone?
+
+GhostTap rests on a single assumption — that `uiautomator dump` still describes
+a screen which blocks pixel capture. That is confirmed on one device. Every
+other phone is an open question, and OEM keyguards differ.
+
+To check yours:
+
+1. **Lock the phone.** The keyguard is the case that matters; a probe of an
+   unlocked screen says little, and the report will tell you so.
+2. Run `ghosttap --probe`.
+
+It prints a verdict — **PASS** (the keyguard maps and exposes something to tap),
+**PARTIAL** (it maps but exposes nothing clickable) or **FAIL** (`uiautomator`
+refuses the screen entirely) — and saves the same report as JSON under
+`~/.ghosttap/`.
+
+The report is built to be published. It records node classes, package names and
+resource ids, which are developer‑authored identifiers, and counts everything
+else. It never stores node `text` or `content-desc` — the two fields holding
+whatever the screen is actually displaying — and the serial appears only as a
+hash. Please attach one to an issue either way: a **FAIL** is as useful as a
+**PASS**, because the point is an honest table rather than a hopeful one.
 
 ## Development
 

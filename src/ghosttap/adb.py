@@ -149,6 +149,15 @@ class AdbClient:
         w_str, h_str = target.split(":", 1)[1].strip().lower().split("x")
         return (int(w_str), int(h_str))
 
+    def getprop(self, name: str) -> str:
+        """One device property, or "" when it is unset."""
+        return self._run(["shell", "getprop", name]).strip()
+
+    def dumpsys(self, service: str) -> str:
+        """Raw `dumpsys <service>` output. Parsing lives with the caller, so
+        it stays testable without a device."""
+        return self._run(["shell", "dumpsys", service])
+
     def current_focus(self) -> str:
         out = self._run(["shell", "dumpsys", "window"])
         for line in out.splitlines():

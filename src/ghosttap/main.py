@@ -8,6 +8,7 @@ from . import __version__
 from .adb import AdbClient
 from .config import Config, resolve_adb
 from .panel import PanelWindow
+from .probe import probe_cli
 from .profiles import ProfileStore, load_store, save_store
 from .update import check_for_update
 
@@ -61,10 +62,30 @@ def _ask_retry(detail: str) -> bool:
     return reply == QMessageBox.StandardButton.Retry
 
 
-def main() -> int:
+_USAGE = """GhostTap - operate an Android phone whose screen you cannot see.
+
+  ghosttap            launch the panel
+  ghosttap --probe    report whether uiautomator maps this phone's lock screen
+  ghosttap --version  print the version
+"""
+
+
+def main(argv: list[str] | None = None) -> int:
+    argv = list(sys.argv[1:] if argv is None else argv)
+    if "--help" in argv or "-h" in argv:
+        print(_USAGE)
+        return 0
+    if "--version" in argv:
+        print(__version__)
+        return 0
+
     cfg = Config()
     cfg.ensure_dirs()
     client = AdbClient(resolve_adb(cfg.adb_path))
+
+    if "--probe" in argv:
+        # No GUI: the probe reports in text and must not pop a retry dialog.
+        return probe_cli(client, cfg, __version__)
 
     # Build the QApplication before the device check: that check reports
     # failure in a dialog, and a dialog needs an application to exist.
