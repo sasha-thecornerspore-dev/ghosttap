@@ -32,7 +32,12 @@ when you click one — no root, no app installed on the phone.
   send a keycode, or inject text.
 - **Deepest‑element tapping** — clicking a control taps the most specific element
   under your cursor (lists and nested views behave correctly).
-- **Hardware keys** — Back, Home, Recents, Power, Volume up/down.
+- **Hardware keys** — Back, Home, Recents, Power, Volume up/down, plus
+  Wake and Sleep.
+- **Gestures** — drag on the canvas to swipe, hold to long‑press. A swipe needs
+  no mapped element under it, so you can scroll a list on a screen that
+  exposes nothing at all; the status line names the device coordinates it
+  sent, which on an invisible screen is the only confirmation you get.
 - **Safe typing (no blind input)** — a dedicated text box with a **Type** button
   (injects text, does *not* submit) and a separate **Enter** button, plus a
   confirm preview. For password/PIN fields the preview is masked (dots + digit
@@ -174,7 +179,7 @@ python packaging/build.py                        # build a local binary
 - AI agent: drive the phone from a natural‑language goal over the accessibility
   tree.
 - Overlay mode: draw the reconstructed map directly on top of the scrcpy window.
-- Device picker, on‑canvas swipe gestures, code‑signed builds.
+- Device picker, code‑signed builds.
 
 ## License
 

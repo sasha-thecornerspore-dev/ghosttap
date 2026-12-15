@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import time
+
 from PySide6.QtCore import (
     QObject,
     QRect,
@@ -30,6 +32,7 @@ from .panel_model import (
     DrawButton,
     build_buttons,
     buttons_from_layout,
+    classify_gesture,
     focused_field,
     preview_text,
 )
@@ -101,7 +104,12 @@ class _Canvas(QWidget):
 
     def mousePressEvent(self, event):  # noqa: N802 (Qt signature)
         pos = event.position()
-        self._owner.handle_click(int(pos.x()), int(pos.y()))
+        self._owner.handle_press(int(pos.x()), int(pos.y()))
+
+    def mouseReleaseEvent(self, event):  # noqa: N802 (Qt signature)
+        # Where the press ends decides what it was: a tap, a drag or a hold.
+        pos = event.position()
+        self._owner.handle_release(int(pos.x()), int(pos.y()))
 
 
 class PanelWindow(QWidget):
@@ -147,6 +155,10 @@ class PanelWindow(QWidget):
         # keeps tests synchronous.
         self._submit = self._submit_async if background else self._submit_inline
         self._busy = False
+        # Where and when the mouse went down, so a release can be classified.
+        # The clock is a hook so tests can pick a hold duration outright.
+        self._press: tuple[int, int, float] | None = None
+        self._clock = time.monotonic
         # Signal objects must outlive the job that emits through them.
         self._jobs: list[_JobSignals] = []
 
@@ -191,6 +203,12 @@ class PanelWindow(QWidget):
             b = QPushButton(name)
             b.clicked.connect(lambda _checked=False, c=code: self._safe(lambda: self.client.keyevent(c)))
             keys.addWidget(b)
+        wake_btn = QPushButton("Wake")
+        wake_btn.clicked.connect(self._wake)
+        keys.addWidget(wake_btn)
+        sleep_btn = QPushButton("Sleep")
+        sleep_btn.clicked.connect(self._sleep)
+        keys.addWidget(sleep_btn)
         root.addLayout(keys)
 
         layout_row = QHBoxLayout()
@@ -317,6 +335,41 @@ class PanelWindow(QWidget):
             self._target_lbl.setText(f"Typing into: {self._target_label}  [{kind} field]")
 
     # ---- acting on the device ---------------------------------------------
+
+    def handle_press(self, x: int, y: int) -> None:
+        self._press = (x, y, self._clock())
+
+    def handle_release(self, x: int, y: int) -> None:
+        """Turn a completed press into a tap, a swipe or a long press."""
+        if self._press is None:
+            # A release with no press of ours -- the window took focus back
+            # mid-drag, say. Guessing where it started could swipe anywhere,
+            # so drop it.
+            return
+        px, py, started = self._press
+        self._press = None
+        held_ms = int((self._clock() - started) * 1000)
+        gesture = classify_gesture((px, py), (x, y), held_ms, self.screen, self.canvas)
+        if gesture.kind == "tap":
+            # Taps stay button-driven: a tap on empty canvas is almost always a
+            # misclick, and a blind tap on nothing is not worth sending.
+            self.handle_click(px, py)
+            return
+        self._send_gesture(gesture)
+
+    def _send_gesture(self, gesture) -> None:
+        """Send a swipe or long press. Both are `input swipe`; a long press is
+        one whose ends coincide."""
+        x1, y1 = gesture.start
+        x2, y2 = gesture.end
+        if gesture.kind == "long_press":
+            note = f"Long press at {x1},{y1}…"
+        else:
+            note = f"Swipe {x1},{y1} → {x2},{y2}…"
+        # Unlike a tap, a gesture carries no label, so the status line names the
+        # device coordinates: on a screen you cannot see, that is the only
+        # feedback that it went where you meant.
+        self._safe(lambda: self.client.swipe(x1, y1, x2, y2, gesture.ms), note=note)
 
     def handle_click(self, x: int, y: int) -> None:
         best = None
@@ -465,12 +518,18 @@ class PanelWindow(QWidget):
     def _press_enter(self) -> None:
         self._safe(lambda: self.client.keyevent(_KEY_ENTER))
 
-    def _safe(self, action) -> None:
+    def _wake(self) -> None:
+        self._safe(self.client.wake, note="Waking the screen…")
+
+    def _sleep(self) -> None:
+        self._safe(self.client.sleep, note="Putting the screen to sleep…")
+
+    def _safe(self, action, note: str = "Working…") -> None:
         """Run a device action off the GUI thread, then re-read the screen."""
         if self._busy:
             return
         self._busy = True
-        self.status.setText("Working…")
+        self.status.setText(note)
         self._submit(action, lambda _result: self._after_action(), self._on_screen_error)
 
     def _after_action(self) -> None:
