@@ -20,6 +20,15 @@ class Release:
     url: str                                  # release page (html_url)
     assets: list[tuple[str, str]] = field(default_factory=list)  # (name, download_url)
 
+    def binary_assets(self) -> list[tuple[str, str]]:
+        """The downloadable builds, without the checksum sidecars.
+
+        Every release publishes a `.sha256` next to each build. Those are for
+        verifying a download; handing one to the updater as the download would
+        open a text file instead of the app.
+        """
+        return [(n, u) for n, u in self.assets if not n.endswith(".sha256")]
+
 
 def parse_version(s: str) -> tuple[int, ...]:
     """Turn a tag like 'v0.2.1' into (0, 2, 1). Non-numeric suffixes on a

@@ -61,3 +61,60 @@ def test_check_for_update_swallows_fetch_errors():
         raise OSError("offline")
 
     assert check_for_update("0.1.0", "owner/repo", fetch=boom) is None
+
+
+# ---- checksum sidecars ------------------------------------------------
+
+def test_binary_assets_drops_the_checksum_sidecars():
+    rel = Release(
+        tag="v1.0.0",
+        version=(1, 0, 0),
+        url="https://example/rel",
+        assets=[
+            ("GhostTap-windows.exe.sha256", "https://example/win.exe.sha256"),
+            ("GhostTap-windows.exe", "https://example/win.exe"),
+            ("GhostTap-macos.zip.sha256", "https://example/mac.zip.sha256"),
+            ("GhostTap-macos.zip", "https://example/mac.zip"),
+        ],
+    )
+    assert rel.binary_assets() == [
+        ("GhostTap-windows.exe", "https://example/win.exe"),
+        ("GhostTap-macos.zip", "https://example/mac.zip"),
+    ]
+    # The sidecars are still on the release; they are just not downloads.
+    assert len(rel.assets) == 4
+
+
+def test_binary_assets_keeps_a_release_that_has_no_sidecars():
+    rel = Release(
+        tag="v1.0.0",
+        version=(1, 0, 0),
+        url="u",
+        assets=[("GhostTap-windows.exe", "https://example/win.exe")],
+    )
+    assert rel.binary_assets() == rel.assets
+
+
+def test_the_update_button_would_not_open_a_checksum_file():
+    """The release page is the usual target, but when GitHub returns no
+    html_url the updater falls back to an asset -- and a .sha256 published
+    first would otherwise be the one it opened."""
+    from ghosttap.panel import PanelWindow
+
+    rel = Release(
+        tag="v9.9.9",
+        version=(9, 9, 9),
+        url="",  # no release page, so the fallback is what gets used
+        assets=[
+            ("GhostTap-windows.exe.sha256", "https://example/win.exe.sha256"),
+            ("GhostTap-windows.exe", "https://example/win.exe"),
+        ],
+    )
+    builds = rel.binary_assets()
+    target = rel.url or (builds[0][1] if builds else "")
+    assert target == "https://example/win.exe"
+    # And the panel must compute it the same way.
+    import inspect
+
+    source = inspect.getsource(PanelWindow._check_updates)
+    assert "binary_assets()" in source

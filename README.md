@@ -68,6 +68,26 @@ Because the builds are not code‑signed yet, your OS will warn on first run:
 - **macOS:** right‑click the app → *Open* → *Open* (Gatekeeper, "unidentified
   developer").
 
+### Verifying a download
+Each build is published with a `.sha256` file beside it, so you can confirm the
+binary you downloaded is the one the release workflow built. Compare the two:
+
+```bash
+# macOS / Linux / Git Bash
+shasum -a 256 -c GhostTap-windows.exe.sha256
+```
+
+```powershell
+# Windows PowerShell
+(Get-FileHash -Algorithm SHA256 GhostTap-windows.exe).Hash -eq `
+  ((Get-Content GhostTap-windows.exe.sha256) -split '\s+')[0].ToUpper()
+```
+
+This proves the file arrived intact and unaltered since the build. It is not a
+signature: the checksums are published in the same place as the builds, so
+anyone who could replace a build could replace its checksum too. Code‑signing
+is the real fix and is still on the roadmap.
+
 ### Run from source
 ```bash
 git clone https://github.com/sasha-thecornerspore-dev/ghosttap

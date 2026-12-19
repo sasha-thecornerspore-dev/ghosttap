@@ -43,8 +43,23 @@ jobs:
         if: runner.os == 'macOS'
         run: ditto -c -k --keepParent dist/GhostTap.app ${{ matrix.artifact }}
 
+      # Written in `sha256sum -c` format (lowercase hash, two spaces, name) so
+      # the command in the README works as printed. ASCII, because a UTF-8 BOM
+      # makes `sha256sum -c` reject the first line.
+      - name: Checksum (Windows)
+        if: runner.os == 'Windows'
+        run: |
+          $hash = (Get-FileHash -Algorithm SHA256 "${{ matrix.artifact }}").Hash.ToLower()
+          "$hash  ${{ matrix.artifact }}" | Out-File -Encoding ascii -NoNewline "${{ matrix.artifact }}.sha256"
+
+      - name: Checksum (macOS)
+        if: runner.os == 'macOS'
+        run: shasum -a 256 "${{ matrix.artifact }}" > "${{ matrix.artifact }}.sha256"
+
       - name: Attach to release
         uses: softprops/action-gh-release@v2
         with:
-          files: ${{ matrix.artifact }}
+          files: |
+            ${{ matrix.artifact }}
+            ${{ matrix.artifact }}.sha256
           generate_release_notes: true

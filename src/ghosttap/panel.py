@@ -564,7 +564,8 @@ class PanelWindow(QWidget):
             return
         self._show_update_banner(release)
         # Prefer the release page; fall back to the first asset's download URL.
-        target = release.url or (release.assets[0][1] if release.assets else "")
+        builds = release.binary_assets()
+        target = release.url or (builds[0][1] if builds else "")
         if target:
             QDesktopServices.openUrl(QUrl(target))
         self.status.setText(f"Opening download for {release.tag}…")
