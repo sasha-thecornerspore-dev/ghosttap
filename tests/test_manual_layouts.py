@@ -319,3 +319,70 @@ def test_the_window_still_works_without_a_profile():
         PanelWindow.LIVE
     ]
     assert "nowhere to save" in win.status.text()
+
+
+# --- the size a layout is replayed at -------------------------------------
+
+
+def test_an_undumpable_screen_draws_the_layout_at_its_recorded_size():
+    """The case manual layouts exist for. Nothing dumps, so the live size is
+    never learned and stays (0, 0) -- which scale_factor reads as 1:1, drawing
+    a 1080-wide keypad straight off the edge of a 540-wide canvas."""
+    profile = DeviceProfile(serial="ABC", screen=(1080, 2160))
+    profile.manual_layouts["keypad"] = _keypad()
+    panel = _panel(BlockedClient(""), profile=profile, screen=(0, 0))
+
+    panel._apply_manual_layout("keypad")
+
+    expected = buttons_from_layout(_keypad(), (1080, 2160), (540, 1080))
+    assert [b.rect for b in panel.buttons] == [b.rect for b in expected]
+    assert panel.screen == (1080, 2160)
+
+
+def test_the_recorded_size_is_adopted_so_gestures_map_through_it():
+    """self.screen is what an on-canvas swipe inverts through, so borrowing the
+    recorded size only for the drawing would still map gestures 1:1."""
+    profile = DeviceProfile(serial="ABC", screen=(1080, 2160))
+    profile.manual_layouts["keypad"] = _keypad()
+    panel = _panel(BlockedClient(""), profile=profile, screen=(0, 0))
+
+    panel._apply_manual_layout("keypad")
+
+    assert panel.screen == (1080, 2160)
+
+
+def test_a_live_screen_size_wins_over_the_recorded_one():
+    """A size read from a real dump is current; the profile's is a memory."""
+    profile = DeviceProfile(serial="ABC", screen=(1080, 2160))
+    profile.manual_layouts["keypad"] = _keypad()
+    panel = _panel(FakeClient(FIXTURE.read_text()), profile=profile, screen=(1440, 2880))
+
+    panel._apply_manual_layout("keypad")
+
+    assert panel.screen == (1440, 2880)
+
+
+def test_taps_are_sent_as_recorded_whatever_the_screen_size_says():
+    """A layout's coordinates are device coordinates. Scaling only moves the
+    rectangle that is drawn, so a size disagreement must never move a tap."""
+    profile = DeviceProfile(serial="ABC", screen=(1080, 2160))
+    profile.manual_layouts["keypad"] = _keypad()
+    centre = (180, 1100)  # middle of the "1" key at (0, 1000)-(360, 1200)
+
+    for screen in [(0, 0), (1080, 2160), (1440, 2880)]:
+        panel = _panel(BlockedClient(""), profile=profile, screen=screen)
+        panel._apply_manual_layout("keypad")
+        assert {b.label: b for b in panel.buttons}["1"].tap == centre
+
+
+def test_the_status_line_admits_when_no_size_is_known_at_all():
+    """Neither the device nor the profile knows: 0x0 would read as a measured
+    size, and the drawn positions genuinely cannot be trusted."""
+    profile = DeviceProfile(serial="ABC")  # screen left at (0, 0)
+    profile.manual_layouts["keypad"] = _keypad()
+    panel = _panel(BlockedClient(""), profile=profile, screen=(0, 0))
+
+    panel._apply_manual_layout("keypad")
+
+    assert "size unknown" in panel.status.text()
+    assert "0x0" not in panel.status.text()

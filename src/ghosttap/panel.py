@@ -449,12 +449,30 @@ class PanelWindow(QWidget):
             self.status.setText(f"No manual layout named {name!r}.")
             self._canvas.update()
             return
+        # Replay against the screen the layout was captured at when the live
+        # size is still unknown -- which is the normal case here, because
+        # manual layouts exist for screens that never dump, and an undumped
+        # screen leaves self.screen at the (0, 0) placeholder. scale_factor
+        # reads (0, 0) as 1.0, so a 1080-wide keypad would be drawn 1:1 on a
+        # 540-wide canvas, putting most of the buttons past the edge with
+        # nothing on screen saying why.
+        if self.screen == (0, 0) and self._profile is not None:
+            # Adopted, not just borrowed for the drawing: self.screen is also
+            # what an on-canvas swipe inverts through, so leaving it at (0, 0)
+            # would map gestures 1:1 as well. Taps are unaffected either way --
+            # a layout's tap coordinates are already device coordinates and are
+            # sent exactly as recorded.
+            self.screen = self._profile.screen
         self.buttons = buttons_from_layout(layout, self.screen, self.canvas)
         # A stored layout says nothing about what is focused right now.
         self._update_target([])
         width, height = self.screen
+        # Say so rather than printing 0x0: with a size from neither the device
+        # nor the profile, the drawn positions really are unreliable, and the
+        # status line is the only place that can admit it.
+        size = f"{width}x{height}" if width > 0 and height > 0 else "size unknown"
         self.status.setText(
-            f"Manual layout {name!r} - {len(self.buttons)} buttons - {width}x{height} "
+            f"Manual layout {name!r} - {len(self.buttons)} buttons - {size} "
             "- remembered positions, not read from the device"
         )
         self._canvas.update()
