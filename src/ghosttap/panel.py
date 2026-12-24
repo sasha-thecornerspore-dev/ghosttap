@@ -118,6 +118,7 @@ class PanelWindow(QWidget):
         client,
         screen: tuple[int, int],
         canvas: tuple[int, int] = (450, 900),
+        device: str = "",
         update=None,
         background: bool = True,
         profile=None,
@@ -162,7 +163,12 @@ class PanelWindow(QWidget):
         # Signal objects must outlive the job that emits through them.
         self._jobs: list[_JobSignals] = []
 
-        self.setWindowTitle(f"GhostTap {__version__}")
+        # Which phone this window drives. With two connected, and both
+        # screens dark, the title is the only standing answer to that.
+        title = f"GhostTap {__version__}"
+        if device:
+            title += f" - {device}"
+        self.setWindowTitle(title)
         root = QVBoxLayout(self)
 
         self.status = QLabel("Ready.")

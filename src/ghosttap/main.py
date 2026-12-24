@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import sys
 
-from PySide6.QtWidgets import QApplication, QMessageBox
+from PySide6.QtWidgets import QApplication, QInputDialog, QMessageBox
 
 from . import __version__
 from .adb import AdbClient
@@ -22,17 +22,39 @@ _NO_DEVICE = (
 )
 
 
-def pick_device(client: AdbClient, ask=None) -> str | None:
-    """The first authorized serial, or None if the user gave up.
+def device_label(client, serial: str) -> str:
+    """"Pixel 7 (1A2B3C)" when the phone answers, bare serial when it does not.
+
+    Two phones on one desk are two serials, and a serial says nothing about
+    which handset it is. The model name is what makes both the choice and the
+    window title readable. Best effort: a phone that will not answer getprop is
+    still perfectly drivable, so a failure here must cost the name, not the run.
+    """
+    try:
+        model = client.for_serial(serial).getprop("ro.product.model")
+    except Exception:
+        model = ""
+    return f"{model} ({serial})" if model else serial
+
+
+def pick_device(client: AdbClient, ask=None, choose=None) -> str | None:
+    """The serial to drive, or None if the user gave up.
 
     Reports failure through a dialog rather than stdout: the packaged build is
     windowed and has no console, so a printed message is invisible there - the
     app would simply never appear. Offers Retry so plugging the phone in, or
     accepting the prompt on it, does not mean relaunching.
 
-    `ask(detail) -> bool` is the retry prompt; injectable for tests.
+    With one phone authorized that phone is the answer and nothing is asked.
+    With two, `choose` asks which: taking the first would be a coin flip whose
+    result is invisible, since the screen being driven is the one you cannot
+    see. Cancelling the choice means no, not "then use the other one".
+
+    `ask(detail) -> bool` is the retry prompt and `choose(client, devices) ->
+    serial | None` the picker; both injectable for tests.
     """
     ask = ask or _ask_retry
+    choose = choose or _ask_which_device
     while True:
         try:
             devices = client.devices()
@@ -41,8 +63,10 @@ def pick_device(client: AdbClient, ask=None) -> str | None:
             detail = f"Could not run adb at:\n{client.adb_path}\n\n{exc}"
         else:
             ready = [d for d in devices if d.state == "device"]
-            if ready:
+            if len(ready) == 1:
                 return ready[0].serial
+            if ready:
+                return choose(client, ready)
             seen = ", ".join(f"{d.serial} ({d.state})" for d in devices)
             detail = _NO_DEVICE + (f"\n\nadb currently sees: {seen}" if seen else "")
 
@@ -60,6 +84,21 @@ def _ask_retry(detail: str) -> bool:
         QMessageBox.StandardButton.Retry,
     )
     return reply == QMessageBox.StandardButton.Retry
+
+
+def _ask_which_device(client, devices) -> str | None:
+    labels = {device_label(client, d.serial): d.serial for d in devices}
+    choice, ok = QInputDialog.getItem(
+        None,
+        "GhostTap - which phone?",
+        "More than one phone is authorized. Operate which one?",
+        list(labels),
+        0,
+        False,  # not editable: a typed-over label would be no device at all
+    )
+    if not ok:
+        return None
+    return labels.get(choice)
 
 
 _USAGE = """GhostTap - operate an Android phone whose screen you cannot see.
@@ -124,6 +163,7 @@ def main(argv: list[str] | None = None) -> int:
     window = PanelWindow(
         client,
         screen=screen,
+        device=device_label(client, serial),
         update=update,
         profile=profile,
         on_profile_saved=persist,

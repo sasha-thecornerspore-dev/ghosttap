@@ -1,0 +1,14 @@
+# Line endings are normalised so files written with LF stop coming back as
+# CRLF churn in `git status` on Windows. Stored LF in the repo, checked out
+# LF everywhere: Python, YAML and Markdown are all indifferent, and the CI
+# runners are not.
+* text=auto eol=lf
+
+# Interpreters that insist on CRLF, should any ever be added here.
+*.bat text eol=crlf
+*.ps1 text eol=crlf
+
+# Never touched, whatever their bytes look like.
+*.png binary
+*.ico binary
+*.icns binary

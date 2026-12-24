@@ -61,6 +61,16 @@ class AdbClient:
             result.append(Device(serial.strip(), state.strip()))
         return result
 
+    def for_serial(self, serial: str) -> "AdbClient":
+        """A second client aimed at another device.
+
+        The device picker has to read a property from every attached phone
+        before any of them is the chosen one. Assigning self.serial to do that
+        would leave the wrong device selected if a read raised halfway
+        through, and every later tap would go to that phone.
+        """
+        return AdbClient(self.adb_path, serial=serial, timeout=self.timeout)
+
     # /data/local/tmp is always writable by the shell user and is unaffected by
     # scoped storage, unlike /sdcard on some devices and OEM skins.
     _DUMP_PATH = "/data/local/tmp/ghosttap_dump.xml"
