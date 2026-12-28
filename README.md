@@ -186,6 +186,19 @@ whatever the screen is actually displaying — and the serial appears only as a
 hash. Please attach one to an issue either way: a **FAIL** is as useful as a
 **PASS**, because the point is an honest table rather than a hopeful one.
 
+### Known devices
+
+| Phone | Android | Unlocked screen | Keyguard |
+| --- | --- | --- | --- |
+| Pixel 3a XL (`bonito`) | 12 (SDK 32) | maps — 234 nodes, 29 actionable | not yet probed |
+
+The two columns are different questions and only the second is GhostTap's
+premise. **Unlocked screen** says the `adb` and `uiautomator` path works on the
+phone at all, which is worth knowing but is not the claim. **Keyguard** stays
+empty until someone probes a *locked* phone, because a probe of an unlocked one
+cannot answer it — the report says so itself when it sees an unlocked screen,
+and an empty cell here means nobody has checked yet, not that it failed.
+
 ## Development
 
 ```bash
