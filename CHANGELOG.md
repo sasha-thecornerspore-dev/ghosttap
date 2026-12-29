@@ -4,10 +4,12 @@ Notable changes to GhostTap. Format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and versions follow
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-Everything under **Unreleased** is on `main` but not in any published build:
-the newest release is still `v0.1.0`, so a downloaded binary has none of it.
+Anything not yet released sits under **Unreleased**; released versions are
+dated below.
 
 ## [Unreleased]
+
+## [0.2.0] - 2026-12-28
 
 ### Added
 

@@ -1,6 +1,6 @@
 [project]
 name = "ghosttap"
-version = "0.1.0"
+version = "0.2.0"
 description = "Operate an Android device from the PC via adb when the screen is black or broken."
 readme = "README.md"
 requires-python = ">=3.12"
